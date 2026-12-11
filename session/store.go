@@ -30,6 +30,10 @@ const (
 type Store struct {
 	mu sync.RWMutex
 
+	// DesktopStoreDir is the Desktop's session record store; empty reads no lineage.
+	DesktopStoreDir string
+	// RegistryDir holds the CLI's pid files, <pid>.json with sessionId and hostSessionId.
+	RegistryDir    string
 	StateDir       *state.Dir
 	broker         *events.Broker
 	depth          int
