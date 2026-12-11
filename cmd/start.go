@@ -97,6 +97,12 @@ var startCmd = &cobra.Command{
 
 		broker := events.NewBroker()
 		store := session.NewStore(depth, broker, agents...)
+		if coworkHome != "" {
+			store.DesktopStoreDir = filepath.Join(coworkHome, desktopSessionStoreName)
+		}
+		if claudeHome != "" {
+			store.RegistryDir = filepath.Join(claudeHome, registryDirName)
+		}
 
 		var telemetryStore *telemetry.Store
 		if controlPort > 0 {
@@ -416,11 +422,15 @@ func isCoworkTranscriptPath(path string) bool {
 }
 
 const (
+	// desktopSessionStoreName is the Desktop's session record store under the cowork home; its records carry the lineage.
+	desktopSessionStoreName    = "claude-code-sessions"
 	gcPercent                  = 50
 	memoryLimitBytes           = 256 << 20
 	recommendedMaxOutputTokens = 50_000
-	stdioCacheKeepaliveSec     = 3600
-	stdioWatchWindowDays       = 3
+	// registryDirName holds the CLI's pid files under the Claude home.
+	registryDirName        = "sessions"
+	stdioCacheKeepaliveSec = 3600
+	stdioWatchWindowDays   = 3
 )
 
 // limitMemory keeps the heap goal near the live heap unless GOGC or GOMEMLIMIT set their own.
