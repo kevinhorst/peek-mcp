@@ -444,6 +444,7 @@ func sessionListHandler(s *session.Store) server.ToolHandlerFunc {
 			}
 			sessions = filtered
 		}
+		lineages := session.ReadLineages(s.DesktopStoreDir, s.RegistryDir)
 		items := make([]sessionListItem, len(sessions))
 		for i, sess := range sessions {
 			items[i] = sessionListItem{
@@ -456,6 +457,7 @@ func sessionListHandler(s *session.Store) server.ToolHandlerFunc {
 				HasDiff:     sess.HasDiff(),
 				DiffTarget:  sess.DiffTarget,
 				Meta:        sess.Meta,
+				Lineage:     lineages[sess.Meta.SessionId],
 			}
 		}
 

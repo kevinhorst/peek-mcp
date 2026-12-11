@@ -71,6 +71,7 @@ type sessionListItem struct {
 	HasDiff     bool                `json:"has_diff"`
 	DiffTarget  string              `json:"diff_target,omitempty"`
 	Meta        session.Meta        `json:"meta"`
+	Lineage     *session.Lineage    `json:"lineage,omitempty"`
 }
 
 type turnView struct {
