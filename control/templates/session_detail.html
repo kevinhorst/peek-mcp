@@ -7,6 +7,7 @@
   {{if .Summary.Model}}· {{.Summary.Model}}{{end}}
   · {{ts .Summary.LastActive}}
   · {{.Summary.Id}}
+  {{with .Summary.Lineage}}{{if ne .Kind "root"}}· {{if eq .Kind "sidechat"}}side chat{{else}}{{.Kind}}{{end}}{{if .ParentSessionId}} of <a href="/sessions/{{.ParentSessionId}}">{{printf "%.8s" .ParentSessionId}}</a>{{end}}{{range .PriorSessionIds}} <a class="meta" href="/sessions/{{.}}">{{printf "%.8s" .}}</a>{{end}}{{end}}{{end}}
   <button class="icon" data-copy-target="#session-id-raw" title="copy session id">
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
   </button>

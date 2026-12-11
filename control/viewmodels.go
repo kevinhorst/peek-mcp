@@ -9,15 +9,16 @@ import (
 )
 
 type sessionSummary struct {
-	Id         session.Id    `json:"id"`
-	Agent      session.Agent `json:"agent"`
-	Title      string        `json:"title,omitempty"`
-	LastActive time.Time     `json:"last_active"`
-	CWD        string        `json:"cwd,omitempty"`
-	GitBranch  string        `json:"git_branch,omitempty"`
-	Model      string        `json:"model,omitempty"`
-	HasPlan    bool          `json:"has_plan"`
-	HasDiff    bool          `json:"has_diff"`
+	Id         session.Id       `json:"id"`
+	Agent      session.Agent    `json:"agent"`
+	Title      string           `json:"title,omitempty"`
+	LastActive time.Time        `json:"last_active"`
+	CWD        string           `json:"cwd,omitempty"`
+	GitBranch  string           `json:"git_branch,omitempty"`
+	Model      string           `json:"model,omitempty"`
+	HasPlan    bool             `json:"has_plan"`
+	HasDiff    bool             `json:"has_diff"`
+	Lineage    *session.Lineage `json:"lineage,omitempty"`
 }
 
 type sessionDetail struct {
@@ -117,7 +118,7 @@ type instanceView struct {
 	TotalBytes int64  `json:"total_bytes"`
 }
 
-func newSessionSummary(sess *session.Session) sessionSummary {
+func newSessionSummary(sess *session.Session, lineage *session.Lineage) sessionSummary {
 	return sessionSummary{
 		Id:         sess.Meta.SessionId,
 		Agent:      sess.Agent,
@@ -128,5 +129,6 @@ func newSessionSummary(sess *session.Session) sessionSummary {
 		Model:      sess.Meta.Model,
 		HasPlan:    sess.PlanContent != "" || sess.PlanFilePath != "",
 		HasDiff:    sess.HasDiff(),
+		Lineage:    lineage,
 	}
 }

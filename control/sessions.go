@@ -141,9 +141,10 @@ func (s *Server) handleSessionsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSessionDetailPage(w http.ResponseWriter, r *http.Request) {
+	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
 	var summary sessionSummary
 	found := s.store.WithSession(session.Id(r.PathValue("id")), func(sess *session.Session) {
-		summary = newSessionSummary(sess)
+		summary = newSessionSummary(sess, lineages[sess.Meta.SessionId])
 	})
 	if !found {
 		respondNotFound("unknown session", w)
@@ -168,13 +169,14 @@ func (s *Server) handleSessionsFragment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	data := sessionListData{Agent: agents[0], Sessions: make([]sessionSummary, 0), Offset: offset}
+	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
 	s.store.WithSessions(agents, func(sessions []*session.Session) {
 		data.Total = len(sessions)
 		if len(sessions) > 0 {
 			data.LastActive = sessions[0].LastActive
 		}
 		for _, sess := range pageSlice(sessions, offset, defaultSessionLimit) {
-			data.Sessions = append(data.Sessions, newSessionSummary(sess))
+			data.Sessions = append(data.Sessions, newSessionSummary(sess, lineages[sess.Meta.SessionId]))
 		}
 	})
 	data.HasPrev = offset > 0

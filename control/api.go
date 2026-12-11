@@ -82,6 +82,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	project := r.URL.Query().Get("project")
 
 	resp := sessionsResponse{Sessions: make([]sessionSummary, 0)}
+	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
 	s.store.WithSessions(agents, func(sessions []*session.Session) {
 		filtered := sessions
 		if title != "" {
@@ -103,17 +104,18 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Total = len(filtered)
 		for _, sess := range pageSlice(filtered, offset, limit) {
-			resp.Sessions = append(resp.Sessions, newSessionSummary(sess))
+			resp.Sessions = append(resp.Sessions, newSessionSummary(sess, lineages[sess.Meta.SessionId]))
 		}
 	})
 	writeJSON(w, resp)
 }
 
 func (s *Server) handleSessionDetail(w http.ResponseWriter, r *http.Request) {
+	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
 	var detail sessionDetail
 	found := s.store.WithSession(session.Id(r.PathValue("id")), func(sess *session.Session) {
 		detail = sessionDetail{
-			sessionSummary: newSessionSummary(sess),
+			sessionSummary: newSessionSummary(sess, lineages[sess.Meta.SessionId]),
 			TotalUsage:     sess.TotalUsage,
 			DiffTarget:     sess.DiffTarget,
 		}
