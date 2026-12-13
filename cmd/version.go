@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var version = "1.3.2"
+var version = "1.4.0"
 
 func Version() string {
 	return version
