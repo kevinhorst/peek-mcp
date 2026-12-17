@@ -63,6 +63,8 @@ func newSubagentRefs(sess *session.Session) []subagentRef {
 
 type sessionListItem struct {
 	Id          session.Id          `json:"id"`
+	CliId       session.Id          `json:"cli_id"`
+	SessionId   string              `json:"session_id,omitempty"`
 	Agent       session.Agent       `json:"agent"`
 	Title       string              `json:"title,omitempty"`
 	TitleSource session.TitleSource `json:"title_source,omitempty"`

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"strings"
 	"time"
 
 	"github.com/kevinhorst/peek-mcp/index"
@@ -13,6 +14,7 @@ const (
 	listTitleRunes   = 60
 	detailArgsRunes  = 500
 
+	sidebarIdPrefix      = "local_"
 	skillRunsByAgentType = "agent_type"
 )
 
@@ -20,21 +22,49 @@ const (
 type skillRunRow struct {
 	Agents    int        `json:"agents"`
 	Args      string     `json:"args,omitempty"`
+	CliId     session.Id `json:"cli_id"`
 	Seconds   int        `json:"seconds"`
-	SessionId session.Id `json:"session_id"`
+	SessionId string     `json:"session_id,omitempty"`
 	StartedAt time.Time  `json:"started_at"`
 	Title     string     `json:"title,omitempty"`
 }
 
-func newSkillRunRow(sessionRun *index.SessionRun) *skillRunRow {
+func newSkillRunRow(sessionRun *index.SessionRun, lineages map[session.Id]*session.Lineage) *skillRunRow {
 	return &skillRunRow{
 		Agents:    sessionRun.Run.AgentCount(),
 		Args:      truncateRunes(sessionRun.Run.Args, listArgsRunes),
+		CliId:     sessionRun.Record.SessionId,
 		Seconds:   sessionRun.Run.Seconds,
-		SessionId: sessionRun.Record.SessionId,
+		SessionId: session.SidebarIdOf(lineages, sessionRun.Record.SessionId),
 		StartedAt: sessionRun.Run.StartedAt,
 		Title:     truncateRunes(sessionRun.Record.Title, listTitleRunes),
 	}
+}
+
+// detailSelector names the detail's session: one CLI id, or a Desktop sidebar id and every CLI id its record holds.
+type detailSelector struct {
+	cliId     session.Id
+	sidebarId string
+}
+
+// newDetailSelector: cli_id wins; a session_id with the sidebar prefix is a sidebar id, any other a CLI id as callers sent it before cli_id.
+func newDetailSelector(cliId string, sessionId string) (detailSelector, bool) {
+	switch {
+	case cliId != "":
+		return detailSelector{cliId: session.Id(cliId)}, true
+	case strings.HasPrefix(sessionId, sidebarIdPrefix):
+		return detailSelector{sidebarId: sessionId}, true
+	case sessionId != "":
+		return detailSelector{cliId: session.Id(sessionId)}, true
+	}
+	return detailSelector{}, false
+}
+
+func (d detailSelector) holds(cliId session.Id, lineages map[session.Id]*session.Lineage) bool {
+	if d.cliId != "" {
+		return cliId == d.cliId
+	}
+	return session.SidebarIdOf(lineages, cliId) == d.sidebarId
 }
 
 type skillRunsResult struct {
@@ -52,17 +82,21 @@ func newSkillRunsByAgentType(runs []*index.SessionRun) *skillRunsByAgentTypeResu
 	return &skillRunsByAgentTypeResult{AgentTypes: index.AgentTypeMedians(runs), Runs: len(runs)}
 }
 
-// skillRunsDetail is one session's runs of the skill with every cost field.
+// skillRunsDetail is one session's runs of the skill with every cost field; a sidebar selection names its newest run's CLI id.
 type skillRunsDetail struct {
+	CliId     session.Id   `json:"cli_id,omitempty"`
 	Runs      []*index.Run `json:"runs"`
-	SessionId session.Id   `json:"session_id"`
+	SessionId string       `json:"session_id,omitempty"`
 	Title     string       `json:"title,omitempty"`
 }
 
-func newSkillRunsDetail(sessionRuns []*index.SessionRun, sessionId session.Id) *skillRunsDetail {
-	detail := &skillRunsDetail{Runs: make([]*index.Run, 0), SessionId: sessionId}
+func newSkillRunsDetail(sessionRuns []*index.SessionRun, selector detailSelector, lineages map[session.Id]*session.Lineage) *skillRunsDetail {
+	detail := &skillRunsDetail{CliId: selector.cliId, Runs: make([]*index.Run, 0), SessionId: selector.sidebarId}
+	if selector.cliId != "" {
+		detail.SessionId = session.SidebarIdOf(lineages, selector.cliId)
+	}
 	for _, sessionRun := range sessionRuns {
-		if sessionRun.Record.SessionId != sessionId {
+		if !selector.holds(sessionRun.Record.SessionId, lineages) {
 			continue
 		}
 
@@ -70,6 +104,9 @@ func newSkillRunsDetail(sessionRuns []*index.SessionRun, sessionId session.Id) *
 		run.Args = truncateRunes(run.Args, detailArgsRunes)
 		detail.Runs = append(detail.Runs, &run)
 		detail.Title = sessionRun.Record.Title
+		if detail.CliId == "" {
+			detail.CliId = sessionRun.Record.SessionId
+		}
 	}
 	return detail
 }

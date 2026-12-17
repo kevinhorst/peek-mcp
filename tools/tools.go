@@ -227,7 +227,7 @@ func Register(
 	server.AddTool(sessionEvents, counted(counter, "session_events", awaitReady(eventsHandler, lifecycle, store, readyTimeout)))
 
 	skillRuns := mcp.NewTool("skill_runs",
-		mcp.WithDescription("A skill's runs of the last 14 days from peek's session index, never a transcript read. Without session_id: one short row per run, newest first — session_id, title, started_at, seconds, agent count, args cut to 80 characters — and total. With session_id: that session's runs of the skill with their cost — the main agent's model, requests, peak_context (the largest context one request sent) and token usage, and the subagents summed per agent type and model. A run is one invocation by the main agent and lasts until its next skill invocation. Claude sessions only."),
+		mcp.WithDescription("A skill's runs of the last 14 days from peek's session index, never a transcript read. Without cli_id or session_id: one short row per run, newest first — cli_id (the CLI session id), session_id (the Desktop sidebar id, when a Desktop record holds the session), title, started_at, seconds, agent count, args cut to 80 characters — and total. With cli_id or session_id: that session's runs of the skill with their cost — the main agent's model, requests, peak_context (the largest context one request sent) and token usage, and the subagents summed per agent type and model. A run is one invocation by the main agent and lasts until its next skill invocation. Claude sessions only."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithString("skill",
 			mcp.Required(),
@@ -236,11 +236,14 @@ func Register(
 		mcp.WithNumber("limit",
 			mcp.Description("Rows in the list (default 20); total reports how many runs the index holds."),
 		),
+		mcp.WithString("cli_id",
+			mcp.Description("A cli_id from the list: returns that session's runs of the skill with their cost instead of the list. Wins over session_id."),
+		),
 		mcp.WithString("session_id",
-			mcp.Description("A session id from the list: returns that session's runs of the skill with their cost instead of the list."),
+			mcp.Description("A Desktop sidebar id (local_…): returns the runs of every CLI session its record holds, rewinds included. Any other value is taken as a cli_id."),
 		),
 		mcp.WithString("by",
-			mcp.Description("\"agent_type\": instead of the list, every agent type and model across the skill's runs of the window — in how many runs, the median count per run and the median token usage of one agent. session_id wins when both are given."),
+			mcp.Description("\"agent_type\": instead of the list, every agent type and model across the skill's runs of the window — in how many runs, the median count per run and the median token usage of one agent. cli_id and session_id win when given."),
 		),
 	)
 	server.AddTool(skillRuns, counted(counter, "skill_runs", skillRunsHandler(indexer, store)))
@@ -449,6 +452,8 @@ func sessionListHandler(s *session.Store) server.ToolHandlerFunc {
 		for i, sess := range sessions {
 			items[i] = sessionListItem{
 				Id:          sess.Meta.SessionId,
+				CliId:       sess.Meta.SessionId,
+				SessionId:   session.SidebarIdOf(lineages, sess.Meta.SessionId),
 				Agent:       sess.Agent,
 				Title:       sess.Title,
 				TitleSource: sess.TitleSource,
@@ -488,11 +493,13 @@ func skillRunsHandler(indexer *index.Indexer, s *session.Store) server.ToolHandl
 			indexer.PersistLive()
 		}
 		runs := index.RunsOf(indexer.Records(), skill, time.Now())
+		lineages := session.ReadLineages(s.DesktopStoreDir, s.RegistryDir)
 
-		// session_id
+		// cli_id, session_id
+		cliId := strings.TrimSpace(request.GetString("cli_id", ""))
 		sessionId := strings.TrimSpace(request.GetString("session_id", ""))
-		if sessionId != "" {
-			return respondWithStructured(newSkillRunsDetail(runs, session.Id(sessionId)))
+		if selector, isDetail := newDetailSelector(cliId, sessionId); isDetail {
+			return respondWithStructured(newSkillRunsDetail(runs, selector, lineages))
 		}
 
 		// by
@@ -506,7 +513,7 @@ func skillRunsHandler(indexer *index.Indexer, s *session.Store) server.ToolHandl
 
 		rows := make([]*skillRunRow, 0, min(limit, len(runs)))
 		for _, run := range runs[:min(limit, len(runs))] {
-			rows = append(rows, newSkillRunRow(run))
+			rows = append(rows, newSkillRunRow(run, lineages))
 		}
 		result := &skillRunsResult{Runs: rows, Total: len(runs)}
 		return respondWithStructured(result)

@@ -1155,11 +1155,11 @@ func TestSkillRuns(t *testing.T) {
 
 			payload, ok := result.StructuredContent.(*skillRunsResult)
 			require.True(t, ok)
-			sessionIds := make([]session.Id, 0, len(payload.Runs))
+			cliIds := make([]session.Id, 0, len(payload.Runs))
 			for _, run := range payload.Runs {
-				sessionIds = append(sessionIds, run.SessionId)
+				cliIds = append(cliIds, run.CliId)
 			}
-			assert.Equal(t, test._expectedRuns, sessionIds)
+			assert.Equal(t, test._expectedRuns, cliIds)
 			assert.Equal(t, test._expectedTotal, payload.Total)
 		})
 	}
@@ -1175,7 +1175,8 @@ func TestSkillRuns_ListRow(t *testing.T) {
 	require.Len(t, payload.Runs, 2)
 
 	row := payload.Runs[1]
-	assert.Equal(t, session.Id("old"), row.SessionId)
+	assert.Equal(t, session.Id("old"), row.CliId)
+	assert.Empty(t, row.SessionId, "no Desktop record holds the session")
 	assert.Equal(t, "go", row.Args)
 	assert.Equal(t, 1, row.Agents)
 	assert.Equal(t, 20*60, row.Seconds, "the run ends at its last subagent activity, not at the next invocation")
@@ -1188,11 +1189,12 @@ func TestSkillRuns_ListRow(t *testing.T) {
 func TestSkillRuns_Detail(t *testing.T) {
 	handler := provideSkillRunsHandler(t)
 
-	result, err := handler(context.Background(), requestWithArgs(map[string]any{"session_id": "old", "skill": "railroad-review"}))
+	result, err := handler(context.Background(), requestWithArgs(map[string]any{"cli_id": "old", "skill": "railroad-review"}))
 	require.NoError(t, err)
 	payload, ok := result.StructuredContent.(*skillRunsDetail)
 	require.True(t, ok)
 	require.Len(t, payload.Runs, 1)
+	assert.Equal(t, session.Id("old"), payload.CliId)
 	run := payload.Runs[0]
 
 	// root
@@ -1220,6 +1222,76 @@ func TestSkillRuns_Detail(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, payload.Runs, 1)
 	assert.Equal(t, "plugin:railroad-review", payload.Runs[0].Skill, "a namespaced invocation matches")
+	assert.Equal(t, session.Id("new"), payload.CliId, "a session_id without the sidebar prefix is a CLI id")
+}
+
+func TestSkillRuns_DetailSelectors(t *testing.T) {
+	type testCase struct {
+		_id              string
+		_expectedCliId   session.Id
+		_expectedRuns    int
+		_expectedSidebar string
+		args             map[string]any
+	}
+
+	store := provideSkillRunsStore()
+	store.MarkReady()
+	store.DesktopStoreDir = t.TempDir()
+	recordDir := filepath.Join(store.DesktopStoreDir, "account", "org")
+	require.NoError(t, os.MkdirAll(recordDir, 0o755))
+	record := `{"cliSessionId":"new","priorCliSessionIds":["old"]}`
+	require.NoError(t, os.WriteFile(filepath.Join(recordDir, "local_aaaa0001.json"), []byte(record), 0o644))
+	handler := skillRunsHandler(index.NewIndexer(nil, t.TempDir(), state.NewDir(t.TempDir()), store), store)
+
+	tests := make([]*testCase, 0)
+
+	// cli-id-names-one-cli-session
+	tests = append(tests, &testCase{
+		_id:              "cli-id-names-one-cli-session",
+		_expectedCliId:   "old",
+		_expectedRuns:    1,
+		_expectedSidebar: "local_aaaa0001",
+		args:             map[string]any{"cli_id": "old", "skill": "railroad-review"},
+	})
+
+	// cli-id-wins-over-session-id
+	tests = append(tests, &testCase{
+		_id:              "cli-id-wins-over-session-id",
+		_expectedCliId:   "old",
+		_expectedRuns:    1,
+		_expectedSidebar: "local_aaaa0001",
+		args:             map[string]any{"cli_id": "old", "session_id": "local_aaaa0001", "skill": "railroad-review"},
+	})
+
+	// sidebar-id-spans-rewinds
+	tests = append(tests, &testCase{
+		_id:              "sidebar-id-spans-rewinds",
+		_expectedCliId:   "new",
+		_expectedRuns:    2,
+		_expectedSidebar: "local_aaaa0001",
+		args:             map[string]any{"session_id": "local_aaaa0001", "skill": "railroad-review"},
+	})
+
+	// unknown-sidebar-id-no-runs
+	tests = append(tests, &testCase{
+		_id:              "unknown-sidebar-id-no-runs",
+		_expectedRuns:    0,
+		_expectedSidebar: "local_ffff0000",
+		args:             map[string]any{"session_id": "local_ffff0000", "skill": "railroad-review"},
+	})
+
+	// Run tests
+	for _, test := range tests {
+		t.Run(test._id, func(t *testing.T) {
+			result, err := handler(context.Background(), requestWithArgs(test.args))
+			require.NoError(t, err)
+			payload, ok := result.StructuredContent.(*skillRunsDetail)
+			require.True(t, ok)
+			assert.Equal(t, test._expectedCliId, payload.CliId)
+			assert.Len(t, payload.Runs, test._expectedRuns)
+			assert.Equal(t, test._expectedSidebar, payload.SessionId)
+		})
+	}
 }
 
 func TestSkillRuns_ByAgentType(t *testing.T) {
