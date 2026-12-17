@@ -15,7 +15,7 @@
     <td>
       {{if .HasPlan}}<span class="badge badge-ok">plan</span>{{end}}
       {{if .HasDiff}}<span class="badge badge-ok">diff</span>{{end}}
-      {{with .Lineage}}{{if ne .Kind "root"}}<span class="badge" title="{{.Host}}{{if .ParentSessionId}} · parent {{.ParentSessionId}}{{end}}">{{if eq .Kind "sidechat"}}side chat{{else}}{{.Kind}}{{end}}</span>{{end}}{{end}}
+      {{with .Lineage}}{{if ne .Kind "root"}}<span class="badge" title="{{.SessionId}}{{if .ParentCliId}} · parent {{.ParentCliId}}{{end}}">{{if eq .Kind "sidechat"}}side chat{{else}}{{.Kind}}{{end}}</span>{{end}}{{end}}
     </td>
   </tr>
   {{end}}
