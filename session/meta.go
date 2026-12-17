@@ -68,12 +68,14 @@ func (m *Meta) Update(other *Meta) {
 	}
 }
 
-// Lineage is a session_list row's lineage block (smine contract C1): where the session came from, as its Desktop record says.
+// Lineage is a session_list row's lineage block (smine contract C3): CLI ids under *cli_id*, Desktop sidebar ids under *session_id*.
 type Lineage struct {
 	Kind            string `json:"kind"`
-	Host            string `json:"host"`
-	ParentSessionId Id     `json:"parent_session_id"`
-	PriorSessionIds []Id   `json:"prior_session_ids"`
+	NextCliId       Id     `json:"next_cli_id,omitempty"`
+	ParentCliId     Id     `json:"parent_cli_id,omitempty"`
+	ParentSessionId string `json:"parent_session_id,omitempty"`
+	PriorCliIds     []Id   `json:"prior_cli_ids"`
+	SessionId       string `json:"session_id"`
 }
 
 // desktopRecord is the part of a Desktop session record (<store>/<account>/<org>/local_<host>.json) that names a parent.
@@ -103,10 +105,12 @@ func (r *desktopRecord) holds(id Id) bool {
 
 // lineageOf applies smine's kind rule (D1): a prior id was rewound away; else rewind, fork or side chat, started, root.
 func (r *desktopRecord) lineageOf(id Id, byHost map[string]*desktopRecord) *Lineage {
-	lineage := &Lineage{Host: r.host, Kind: lineageRoot, PriorSessionIds: []Id{}}
+	lineage := &Lineage{Kind: lineageRoot, PriorCliIds: []Id{}, SessionId: r.host}
 	if id != r.CliSessionId {
 		lineage.Kind = lineageRewind
-		lineage.PriorSessionIds = priorBefore(r.PriorCliSessionIds, id)
+		lineage.NextCliId = r.CliSessionId
+		lineage.PriorCliIds = priorBefore(r.PriorCliSessionIds, id)
+		linkRewindParent(lineage)
 		return lineage
 	}
 
@@ -114,8 +118,8 @@ func (r *desktopRecord) lineageOf(id Id, byHost map[string]*desktopRecord) *Line
 	switch {
 	case len(r.PriorCliSessionIds) > 0:
 		lineage.Kind = lineageRewind
-		lineage.PriorSessionIds = reversedIds(r.PriorCliSessionIds)
-		lineage.ParentSessionId = lineage.PriorSessionIds[0]
+		lineage.PriorCliIds = reversedIds(r.PriorCliSessionIds)
+		linkRewindParent(lineage)
 	case r.ForkedFromSessionId != "":
 		lineage.Kind = r.forkKind()
 		linkParent(lineage, r.ForkedFromSessionId, byHost)
@@ -145,14 +149,23 @@ type registryEntry struct {
 	SessionId     Id     `json:"sessionId"`
 }
 
-// linkParent names the parent record's current CLI id; a parent record the store does not hold leaves the session unlinked.
+// linkParent names the parent record's current CLI id and its sidebar id; a parent record the store does not hold leaves the session unlinked.
 func linkParent(lineage *Lineage, parentHost string, byHost map[string]*desktopRecord) {
 	parent, ok := byHost[parentHost]
 	if !ok {
 		lineage.Kind = lineageUnlinked
 		return
 	}
-	lineage.ParentSessionId = parent.CliSessionId
+	lineage.ParentCliId = parent.CliSessionId
+	lineage.ParentSessionId = parent.host
+}
+
+// linkRewindParent names the newest prior CLI id in the same sidebar session; the first id of a record has none.
+func linkRewindParent(lineage *Lineage) {
+	lineage.ParentSessionId = lineage.SessionId
+	if len(lineage.PriorCliIds) > 0 {
+		lineage.ParentCliId = lineage.PriorCliIds[0]
+	}
 }
 
 // priorBefore lists the ids rewound before the given prior id, newest first.
@@ -230,6 +243,15 @@ func reversedIds(ids []Id) []Id {
 		reversed = append(reversed, ids[index])
 	}
 	return reversed
+}
+
+// SidebarIdOf is the Desktop sidebar id of the record holding the CLI id; empty when no record holds it.
+func SidebarIdOf(lineages map[Id]*Lineage, id Id) string {
+	lineage, ok := lineages[id]
+	if !ok {
+		return ""
+	}
+	return lineage.SessionId
 }
 
 // ReadLineages maps every CLI id a Desktop record holds, current or prior, to its lineage; a running session's pid file names its record first.

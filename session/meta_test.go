@@ -49,7 +49,7 @@ func TestReadLineages(t *testing.T) {
 	// root-record
 	tests = append(tests, &testCase{
 		_id:       "root-record",
-		_expected: &Lineage{Host: "local_aaaa0001", Kind: lineageRoot, PriorSessionIds: []Id{}},
+		_expected: &Lineage{Kind: lineageRoot, PriorCliIds: []Id{}, SessionId: "local_aaaa0001"},
 
 		id: "parent",
 	})
@@ -57,7 +57,7 @@ func TestReadLineages(t *testing.T) {
 	// rewind-current-id
 	tests = append(tests, &testCase{
 		_id:       "rewind-current-id",
-		_expected: &Lineage{Host: "local_aaaa0002", Kind: lineageRewind, ParentSessionId: "second", PriorSessionIds: []Id{"second", "first"}},
+		_expected: &Lineage{Kind: lineageRewind, ParentCliId: "second", ParentSessionId: "local_aaaa0002", PriorCliIds: []Id{"second", "first"}, SessionId: "local_aaaa0002"},
 
 		id: "child",
 	})
@@ -65,7 +65,7 @@ func TestReadLineages(t *testing.T) {
 	// rewind-prior-id
 	tests = append(tests, &testCase{
 		_id:       "rewind-prior-id",
-		_expected: &Lineage{Host: "local_aaaa0002", Kind: lineageRewind, PriorSessionIds: []Id{"first"}},
+		_expected: &Lineage{Kind: lineageRewind, NextCliId: "child", ParentCliId: "first", ParentSessionId: "local_aaaa0002", PriorCliIds: []Id{"first"}, SessionId: "local_aaaa0002"},
 
 		id: "second",
 	})
@@ -73,7 +73,7 @@ func TestReadLineages(t *testing.T) {
 	// rewind-first-id
 	tests = append(tests, &testCase{
 		_id:       "rewind-first-id",
-		_expected: &Lineage{Host: "local_aaaa0002", Kind: lineageRewind, PriorSessionIds: []Id{}},
+		_expected: &Lineage{Kind: lineageRewind, NextCliId: "child", ParentSessionId: "local_aaaa0002", PriorCliIds: []Id{}, SessionId: "local_aaaa0002"},
 
 		id: "first",
 	})
@@ -81,7 +81,7 @@ func TestReadLineages(t *testing.T) {
 	// fork
 	tests = append(tests, &testCase{
 		_id:       "fork",
-		_expected: &Lineage{Host: "local_aaaa0003", Kind: lineageFork, ParentSessionId: "parent", PriorSessionIds: []Id{}},
+		_expected: &Lineage{Kind: lineageFork, ParentCliId: "parent", ParentSessionId: "local_aaaa0001", PriorCliIds: []Id{}, SessionId: "local_aaaa0003"},
 
 		id: "forked",
 	})
@@ -89,7 +89,7 @@ func TestReadLineages(t *testing.T) {
 	// side-chat
 	tests = append(tests, &testCase{
 		_id:       "side-chat",
-		_expected: &Lineage{Host: "local_aaaa0004", Kind: lineageSidechat, ParentSessionId: "parent", PriorSessionIds: []Id{}},
+		_expected: &Lineage{Kind: lineageSidechat, ParentCliId: "parent", ParentSessionId: "local_aaaa0001", PriorCliIds: []Id{}, SessionId: "local_aaaa0004"},
 
 		id: "aside",
 	})
@@ -97,7 +97,7 @@ func TestReadLineages(t *testing.T) {
 	// started
 	tests = append(tests, &testCase{
 		_id:       "started",
-		_expected: &Lineage{Host: "local_aaaa0005", Kind: lineageStarted, ParentSessionId: "parent", PriorSessionIds: []Id{}},
+		_expected: &Lineage{Kind: lineageStarted, ParentCliId: "parent", ParentSessionId: "local_aaaa0001", PriorCliIds: []Id{}, SessionId: "local_aaaa0005"},
 
 		id: "started",
 	})
@@ -105,7 +105,7 @@ func TestReadLineages(t *testing.T) {
 	// parent-record-missing-unlinked
 	tests = append(tests, &testCase{
 		_id:       "parent-record-missing-unlinked",
-		_expected: &Lineage{Host: "local_aaaa0006", Kind: lineageUnlinked, PriorSessionIds: []Id{}},
+		_expected: &Lineage{Kind: lineageUnlinked, PriorCliIds: []Id{}, SessionId: "local_aaaa0006"},
 
 		id: "orphan",
 	})
