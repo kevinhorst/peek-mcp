@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -74,6 +75,18 @@ func TestTurnsFragment_OlderTurns(t *testing.T) {
 		assert.NotContains(t, body, "load older turns")
 		assert.NotContains(t, body, "peek-refresh", "live refresh pauses while every turn is shown")
 	})
+}
+
+func TestTurnsFragment_ShedTurns(t *testing.T) {
+	server := newDeepServer(t)
+	require.Positive(t, server.store.ShedTurns(math.MaxUint64))
+
+	response := get(server, "/fragments/sessions/deep/turns")
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Contains(t, body, "<pre>prompt 3</pre>")
+	assert.Contains(t, body, "<pre>prompt 4</pre>")
+	assert.Contains(t, body, "load older turns")
 }
 
 func TestTurns_BeyondBuffer(t *testing.T) {

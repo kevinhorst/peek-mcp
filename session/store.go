@@ -486,6 +486,21 @@ func (s *Store) Restore(snapshot *StoreSnapshot) {
 	}
 }
 
+// ShedTurns drops finished turns, the least recently active session's first, until about the wanted bytes are gone, and returns the bytes dropped.
+func (s *Store) ShedTurns(wantedBytes uint64) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var dropped uint64
+	for _, session := range slices.Backward(s.sortByLastActiveDesc()) {
+		if dropped >= wantedBytes {
+			break
+		}
+		dropped += session.DropFinishedTurns()
+	}
+	return dropped
+}
+
 // WriteSnapshot encodes every session together with the watchers' file states. No watcher may be ingesting.
 func (s *Store) WriteSnapshot(files map[string]FileState, writer io.Writer) error {
 	s.mu.RLock()

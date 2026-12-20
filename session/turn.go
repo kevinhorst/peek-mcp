@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"time"
+	"unsafe"
 
 	"github.com/pkg/errors"
 )
@@ -45,6 +46,15 @@ type Turn struct {
 	TitleSource  TitleSource   `json:"-"`
 	ToolCalls    []*ToolCall   `json:"-"` // tool_use blocks, served by session_get tools
 	ToolResults  []*ToolResult `json:"-"` // tool_result signal, sets IsError on the matching call
+}
+
+// approximateBytes counts the turn's structs and its texts; events are left out, the session's event buffer keeps them.
+func (t *Turn) approximateBytes() uint64 {
+	size := uint64(unsafe.Sizeof(*t)) + uint64(len(t.Text)+len(t.Thinking))
+	for _, call := range t.ToolCalls {
+		size += uint64(unsafe.Sizeof(*call)) + uint64(len(call.Input))
+	}
+	return size
 }
 
 func (t *Turn) toolCallById(toolUseId string) *ToolCall {

@@ -306,9 +306,11 @@ func (s *Server) handleTurnsFragment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if source != nil {
+		number := s.depth
 		if data.ShowAll {
-			data.Turns = source.Turns(s.loader, data.Turns, session.AllTurns)
+			number = session.AllTurns
 		}
+		data.Turns = source.Turns(s.loader, data.Turns, number)
 		data.HasOlder = source.HasOlder(len(data.Turns))
 	}
 	data.Turns = slices.Clone(data.Turns)

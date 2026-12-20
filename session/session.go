@@ -552,6 +552,15 @@ func (s *Session) AddFilePath(path string) {
 	s.FilePaths = append(s.FilePaths, path)
 }
 
+// DropFinishedTurns empties the turn buffers of the session and its subagents and returns about how many bytes they held; the turns in progress stay.
+func (s *Session) DropFinishedTurns() uint64 {
+	dropped := s.TurnsFinished.Drop()
+	for _, stat := range s.Subagents {
+		dropped += stat.Turns.Drop()
+	}
+	return dropped
+}
+
 // HasDiff reports whether a diff can be served: computed on request in the working tree, or read from the persisted snapshot.
 func (s *Session) HasDiff() bool {
 	return s.Meta.CWD != "" || s.HasDiffSnapshot

@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"encoding/gob"
+	"slices"
 
 	"github.com/pkg/errors"
 )
@@ -46,17 +47,9 @@ func (b *TurnBuffer) GobDecode(data []byte) error {
 // GobEncode writes the conversational turns already gone from items apart, so the turns both rings share stay shared on decode.
 func (b *TurnBuffer) GobEncode() ([]byte, error) {
 	var buffer bytes.Buffer
-	shared := 0
-	for _, turn := range b.items {
-		if !turn.IsToolOnly() {
-			shared++
-		}
-	}
-
-	evicted := max(0, len(b.conversational)-shared)
 	snapshot := &turnBufferSnapshot{
 		Capacity:              b.capacity,
-		ConversationalEvicted: b.conversational[:evicted],
+		ConversationalEvicted: b.conversationalEvicted(),
 		Items:                 b.items,
 		Pushed:                b.pushed,
 		PushedToolOnly:        b.pushedToolOnly,
@@ -78,6 +71,29 @@ func (b *TurnBuffer) Validate() error {
 	}
 
 	return nil
+}
+
+// conversationalEvicted lists the conversational turns already gone from items.
+func (b *TurnBuffer) conversationalEvicted() []*Turn {
+	shared := 0
+	for _, turn := range b.items {
+		if !turn.IsToolOnly() {
+			shared++
+		}
+	}
+	return b.conversational[:max(0, len(b.conversational)-shared)]
+}
+
+// Drop empties both rings and returns about how many bytes they held; the totals stay, so a reader sees the turns are missing and re-reads them from the transcript.
+func (b *TurnBuffer) Drop() uint64 {
+	var dropped uint64
+	for _, turn := range slices.Concat(b.conversationalEvicted(), b.items) {
+		dropped += turn.approximateBytes()
+	}
+
+	b.conversational = nil
+	b.items = nil
+	return dropped
 }
 
 func (b *TurnBuffer) Push(turn *Turn) {
