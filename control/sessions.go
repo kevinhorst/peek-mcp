@@ -141,7 +141,7 @@ func (s *Server) handleSessionsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSessionDetailPage(w http.ResponseWriter, r *http.Request) {
-	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
+	lineages := s.store.Lineages()
 	var summary sessionSummary
 	found := s.store.WithSession(session.Id(r.PathValue("id")), func(sess *session.Session) {
 		summary = newSessionSummary(sess, lineages[sess.Meta.SessionId])
@@ -169,7 +169,7 @@ func (s *Server) handleSessionsFragment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	data := sessionListData{Agent: agents[0], Sessions: make([]sessionSummary, 0), Offset: offset}
-	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
+	lineages := s.store.Lineages(agents...)
 	s.store.WithSessions(agents, func(sessions []*session.Session) {
 		data.Total = len(sessions)
 		if len(sessions) > 0 {

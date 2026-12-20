@@ -430,14 +430,13 @@ func sessionGetHandler(
 
 func sessionListHandler(s *session.Store) server.ToolHandlerFunc {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var agents []session.Agent
 		agent, err := resolveAgentFromRequest(s, request)
-
-		var sessions []*session.Session
-		if err != nil {
-			sessions = s.List()
-		} else {
-			sessions = s.List(agent)
+		if err == nil {
+			agents = append(agents, agent)
 		}
+
+		sessions := s.List(agents...)
 		if project := request.GetString("project", ""); project != "" {
 			filtered := sessions[:0:0]
 			for _, sess := range sessions {
@@ -447,7 +446,7 @@ func sessionListHandler(s *session.Store) server.ToolHandlerFunc {
 			}
 			sessions = filtered
 		}
-		lineages := session.ReadLineages(s.DesktopStoreDir, s.RegistryDir)
+		lineages := s.Lineages(agents...)
 		items := make([]sessionListItem, len(sessions))
 		for i, sess := range sessions {
 			items[i] = sessionListItem{
@@ -493,7 +492,7 @@ func skillRunsHandler(indexer *index.Indexer, s *session.Store) server.ToolHandl
 			indexer.PersistLive()
 		}
 		runs := index.RunsOf(indexer.Records(), skill, time.Now())
-		lineages := session.ReadLineages(s.DesktopStoreDir, s.RegistryDir)
+		lineages := s.Lineages()
 
 		// cli_id, session_id
 		cliId := strings.TrimSpace(request.GetString("cli_id", ""))

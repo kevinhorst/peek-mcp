@@ -82,7 +82,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	project := r.URL.Query().Get("project")
 
 	resp := sessionsResponse{Sessions: make([]sessionSummary, 0)}
-	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
+	lineages := s.store.Lineages(agents...)
 	s.store.WithSessions(agents, func(sessions []*session.Session) {
 		filtered := sessions
 		if title != "" {
@@ -111,7 +111,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSessionDetail(w http.ResponseWriter, r *http.Request) {
-	lineages := session.ReadLineages(s.store.DesktopStoreDir, s.store.RegistryDir)
+	lineages := s.store.Lineages()
 	var detail sessionDetail
 	found := s.store.WithSession(session.Id(r.PathValue("id")), func(sess *session.Session) {
 		detail = sessionDetail{

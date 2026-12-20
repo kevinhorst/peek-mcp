@@ -400,6 +400,15 @@ func (s *Store) Last(agents ...Agent) (*Session, bool) {
 	return sessions[0], true
 }
 
+// Lineages reads the Desktop records behind the agents' sessions, all agents when none is named; the records hold Claude sessions only, so a Codex list reads none.
+func (s *Store) Lineages(agents ...Agent) map[Id]*Lineage {
+	hasClaude := len(agents) == 0 || slices.Contains(agents, AgentClaude)
+	if !hasClaude {
+		return nil
+	}
+	return ReadLineages(s.DesktopStoreDir, s.RegistryDir)
+}
+
 func (s *Store) List(agents ...Agent) []*Session {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

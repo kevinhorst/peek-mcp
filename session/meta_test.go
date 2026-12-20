@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kevinhorst/peek-mcp/events"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -128,6 +129,16 @@ func TestReadLineages(t *testing.T) {
 
 func TestReadLineages_NoStoreDir(t *testing.T) {
 	assert.Empty(t, ReadLineages("", t.TempDir()))
+}
+
+func TestStore_Lineages(t *testing.T) {
+	store := NewStore(1, events.NewBroker(), AgentClaude, AgentCodex)
+	store.DesktopStoreDir = t.TempDir()
+	writeDesktopRecord(t, store.DesktopStoreDir, "local_aaaa0001", `{"cliSessionId":"claude-session"}`)
+
+	assert.Contains(t, store.Lineages(), Id("claude-session"))
+	assert.Contains(t, store.Lineages(AgentClaude), Id("claude-session"))
+	assert.Empty(t, store.Lineages(AgentCodex))
 }
 
 // writeDesktopRecord lays a record out the way the Desktop's store does: <store>/<account>/<org>/<host id>.json.
