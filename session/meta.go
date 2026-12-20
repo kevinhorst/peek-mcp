@@ -7,6 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/pkg/errors"
 )
 
 const (
@@ -138,6 +142,68 @@ func (r *desktopRecord) startedBy() string {
 	return r.SpawnedFrom.SessionId
 }
 
+// cachedDesktopRecord is a decoded record and the file state it was decoded from.
+type cachedDesktopRecord struct {
+	modTime time.Time
+	record  *desktopRecord
+	size    int64
+}
+
+func (c *cachedDesktopRecord) isCurrent(info os.FileInfo) bool {
+	return c.size == info.Size() && c.modTime.Equal(info.ModTime())
+}
+
+// desktopRecordCache keeps the decoded Desktop records; a record is read again only when its file's mtime or size changed.
+type desktopRecordCache struct {
+	byPath map[string]*cachedDesktopRecord
+	mu     sync.Mutex
+}
+
+// load stats before it reads, so a write in between shows as a change on the next call.
+func (c *desktopRecordCache) load(path string) (*cachedDesktopRecord, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, errors.Wrap(err, "desktopRecordCache.load: Failed to stat")
+	}
+
+	if cached, ok := c.byPath[path]; ok && cached.isCurrent(info) {
+		return cached, nil
+	}
+
+	record, err := readDesktopRecord(path)
+	if err != nil {
+		return nil, err
+	}
+	return &cachedDesktopRecord{modTime: info.ModTime(), record: record, size: info.Size()}, nil
+}
+
+// records lists the store's current records and forgets removed ones; a record it cannot read or decode is skipped: the Desktop may be writing it.
+func (c *desktopRecordCache) records(desktopStoreDir string) []*desktopRecord {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	paths, err := filepath.Glob(filepath.Join(desktopStoreDir, "*", "*", desktopRecordGlob))
+	if err != nil {
+		slog.Warn("desktopRecordCache.records: Invalid store pattern", "dir", desktopStoreDir, "err", err)
+		return nil
+	}
+
+	byPath := make(map[string]*cachedDesktopRecord, len(paths))
+	records := make([]*desktopRecord, 0, len(paths))
+	for _, path := range paths {
+		cached, err := c.load(path)
+		if err != nil {
+			slog.Warn("desktopRecordCache.records: Skipping record", "path", path, "err", err)
+			continue
+		}
+
+		byPath[path] = cached
+		records = append(records, cached.record)
+	}
+	c.byPath = byPath
+	return records
+}
+
 type desktopSpawnedFrom struct {
 	Btw       bool   `json:"btw"`
 	SessionId string `json:"sessionId"`
@@ -180,32 +246,19 @@ func priorBefore(prior []Id, id Id) []Id {
 	return reversedIds(before)
 }
 
-// readDesktopRecords skips a record it cannot read or decode: the Desktop may be writing it.
-func readDesktopRecords(desktopStoreDir string) []*desktopRecord {
-	paths, err := filepath.Glob(filepath.Join(desktopStoreDir, "*", "*", desktopRecordGlob))
+func readDesktopRecord(path string) (*desktopRecord, error) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		slog.Warn("readDesktopRecords: Invalid store pattern", "dir", desktopStoreDir, "err", err)
-		return nil
+		return nil, errors.Wrap(err, "readDesktopRecord: Failed to read")
 	}
 
-	records := make([]*desktopRecord, 0, len(paths))
-	for _, path := range paths {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			slog.Warn("readDesktopRecords: Skipping unreadable record", "path", path, "err", err)
-			continue
-		}
-
-		record := &desktopRecord{}
-		err = json.Unmarshal(raw, record)
-		if err != nil {
-			slog.Warn("readDesktopRecords: Skipping undecodable record", "path", path, "err", err)
-			continue
-		}
-		record.host = strings.TrimSuffix(filepath.Base(path), ".json")
-		records = append(records, record)
+	record := &desktopRecord{}
+	err = json.Unmarshal(raw, record)
+	if err != nil {
+		return nil, errors.Wrap(err, "readDesktopRecord: Failed to decode")
 	}
-	return records
+	record.host = strings.TrimSuffix(filepath.Base(path), ".json")
+	return record, nil
 }
 
 // readRegistryHosts maps each running CLI id to the host id its pid file names; a pid file without one names nothing.
@@ -254,14 +307,9 @@ func SidebarIdOf(lineages map[Id]*Lineage, id Id) string {
 	return lineage.SessionId
 }
 
-// ReadLineages maps every CLI id a Desktop record holds, current or prior, to its lineage; a running session's pid file names its record first.
-func ReadLineages(desktopStoreDir string, registryDir string) map[Id]*Lineage {
+// newLineages maps every CLI id a Desktop record holds, current or prior, to its lineage; a running session's pid file names its record first.
+func newLineages(hosts map[Id]string, records []*desktopRecord) map[Id]*Lineage {
 	lineages := map[Id]*Lineage{}
-	if desktopStoreDir == "" {
-		return lineages
-	}
-
-	records := readDesktopRecords(desktopStoreDir)
 	byHost := make(map[string]*desktopRecord, len(records))
 	for _, record := range records {
 		byHost[record.host] = record
@@ -273,7 +321,6 @@ func ReadLineages(desktopStoreDir string, registryDir string) map[Id]*Lineage {
 		}
 	}
 
-	hosts := readRegistryHosts(registryDir)
 	for id, host := range hosts {
 		record, ok := byHost[host]
 		isNamed := ok && record.holds(id)

@@ -37,6 +37,7 @@ type Store struct {
 	StateDir       *state.Dir
 	broker         *events.Broker
 	depth          int
+	desktopRecords desktopRecordCache
 	enabledAgents  []Agent
 	plainTitleById map[Id]string
 	readyMu        sync.Mutex
@@ -403,10 +404,10 @@ func (s *Store) Last(agents ...Agent) (*Session, bool) {
 // Lineages reads the Desktop records behind the agents' sessions, all agents when none is named; the records hold Claude sessions only, so a Codex list reads none.
 func (s *Store) Lineages(agents ...Agent) map[Id]*Lineage {
 	hasClaude := len(agents) == 0 || slices.Contains(agents, AgentClaude)
-	if !hasClaude {
+	if s.DesktopStoreDir == "" || !hasClaude {
 		return nil
 	}
-	return ReadLineages(s.DesktopStoreDir, s.RegistryDir)
+	return newLineages(readRegistryHosts(s.RegistryDir), s.desktopRecords.records(s.DesktopStoreDir))
 }
 
 func (s *Store) List(agents ...Agent) []*Session {

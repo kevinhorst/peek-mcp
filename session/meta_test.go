@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/kevinhorst/peek-mcp/events"
 	"github.com/stretchr/testify/assert"
@@ -24,7 +25,7 @@ func TestMeta_Update_Origin(t *testing.T) {
 	assert.Same(t, replacement, meta.Origin)
 }
 
-func TestReadLineages(t *testing.T) {
+func TestNewLineages(t *testing.T) {
 	type testCase struct {
 		_id       string
 		_expected *Lineage
@@ -43,7 +44,10 @@ func TestReadLineages(t *testing.T) {
 	writeDesktopRecord(t, storeDir, "local_aaaa0007", `{"cliSessionId":`)
 	writeRegistryFile(t, registryDir, "4242", `{"pid":4242,"sessionId":"child","hostSessionId":"local_aaaa0002"}`)
 	writeRegistryFile(t, registryDir, "4343", `{"pid":4343,"sessionId":"terminal"}`)
-	lineages := ReadLineages(storeDir, registryDir)
+	store := NewStore(1, events.NewBroker(), AgentClaude)
+	store.DesktopStoreDir = storeDir
+	store.RegistryDir = registryDir
+	lineages := store.Lineages()
 
 	tests := make([]*testCase, 0)
 
@@ -127,8 +131,45 @@ func TestReadLineages(t *testing.T) {
 	}
 }
 
-func TestReadLineages_NoStoreDir(t *testing.T) {
-	assert.Empty(t, ReadLineages("", t.TempDir()))
+func TestDesktopRecordCache(t *testing.T) {
+	storeDir := t.TempDir()
+	path := filepath.Join(storeDir, "account", "org", "local_aaaa0001.json")
+	cache := &desktopRecordCache{}
+
+	writeDesktopRecord(t, storeDir, "local_aaaa0001", `{"cliSessionId":"first"}`)
+	first := cache.records(storeDir)
+	require.Len(t, first, 1)
+
+	// unchanged-file-reused
+	unchanged := cache.records(storeDir)
+	require.Len(t, unchanged, 1)
+	assert.Same(t, first[0], unchanged[0])
+
+	// same-size-new-mtime-read-again
+	writeDesktopRecord(t, storeDir, "local_aaaa0001", `{"cliSessionId":"other"}`)
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(path, later, later))
+	changed := cache.records(storeDir)
+	require.Len(t, changed, 1)
+	assert.Equal(t, Id("other"), changed[0].CliSessionId)
+
+	// half-written-skipped-then-read
+	writeDesktopRecord(t, storeDir, "local_aaaa0001", `{"cliSessionId":`)
+	assert.Empty(t, cache.records(storeDir))
+	writeDesktopRecord(t, storeDir, "local_aaaa0001", `{"cliSessionId":"complete"}`)
+	complete := cache.records(storeDir)
+	require.Len(t, complete, 1)
+	assert.Equal(t, Id("complete"), complete[0].CliSessionId)
+
+	// removed-file-forgotten
+	require.NoError(t, os.Remove(path))
+	assert.Empty(t, cache.records(storeDir))
+	assert.Empty(t, cache.byPath)
+}
+
+func TestStore_Lineages_NoStoreDir(t *testing.T) {
+	store := NewStore(1, events.NewBroker(), AgentClaude)
+	assert.Empty(t, store.Lineages())
 }
 
 func TestStore_Lineages(t *testing.T) {
