@@ -53,7 +53,7 @@ var startCmd = &cobra.Command{
 		}
 		applyConfigFileFallbacks(cmd, configFile)
 		warnMaxOutputTokens()
-		limitMemory()
+		setGcDefault()
 		flags := cmd.Flags()
 		logLevel, _ := flags.GetString("log-level")
 		transport, _ := flags.GetString("transport")
@@ -425,7 +425,6 @@ const (
 	// desktopSessionStoreName is the Desktop's session record store under the cowork home; its records carry the lineage.
 	desktopSessionStoreName    = "claude-code-sessions"
 	gcPercent                  = 50
-	memoryLimitBytes           = 256 << 20
 	recommendedMaxOutputTokens = 50_000
 	// registryDirName holds the CLI's pid files under the Claude home.
 	registryDirName        = "sessions"
@@ -433,13 +432,10 @@ const (
 	stdioWatchWindowDays   = 3
 )
 
-// limitMemory keeps the heap goal near the live heap unless GOGC or GOMEMLIMIT set their own.
-func limitMemory() {
+// setGcDefault keeps the heap goal near the live heap unless GOGC sets its own; a fixed memory limit below the live heap would collect on nearly every allocation.
+func setGcDefault() {
 	if _, isSet := os.LookupEnv("GOGC"); !isSet {
 		debug.SetGCPercent(gcPercent)
-	}
-	if _, isSet := os.LookupEnv("GOMEMLIMIT"); !isSet {
-		debug.SetMemoryLimit(memoryLimitBytes)
 	}
 }
 
