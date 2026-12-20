@@ -72,6 +72,7 @@ var startCmd = &cobra.Command{
 		watchWindow := time.Duration(watchWindowDays) * 24 * time.Hour
 		keepaliveSec := intFlagForTransport(flags, "cache-keepalive-sec", stdioCacheKeepaliveSec, transport)
 		keepalive := time.Duration(keepaliveSec) * time.Second
+		memoryLimitMb, _ := flags.GetUint("memory-limit-mb")
 
 		level := slog.LevelInfo
 		switch logLevel {
@@ -137,14 +138,15 @@ var startCmd = &cobra.Command{
 		defer invocations.Persist()
 
 		deps := &warmDeps{
-			claudeHome:  claudeHome,
-			codexHome:   codexHome,
-			coworkHome:  coworkHome,
-			differ:      differ,
-			indexer:     indexer,
-			invocations: invocations,
-			stateDir:    stateDir,
-			store:       store,
+			claudeHome:       claudeHome,
+			codexHome:        codexHome,
+			coworkHome:       coworkHome,
+			differ:           differ,
+			indexer:          indexer,
+			invocations:      invocations,
+			memoryLimitBytes: uint64(memoryLimitMb) << 20,
+			stateDir:         stateDir,
+			store:            store,
 		}
 		var warm *warmSet
 		warmUp := func(window time.Duration) { warm = startWarmSet(ctx, deps, window) }
@@ -312,6 +314,7 @@ func init() {
 	flags.Int("state-retention-days", 90, "Days to keep per-session state before GC removes it (0 disables)")
 	flags.Int("watch-window-days", 14, "How far back peek ingests transcripts and watches directories for live activity (0 = everything; stdio defaults to 3; macOS holds one fd per watched file)")
 	flags.Int("cache-keepalive-sec", 0, "Seconds an instance stays loaded after its last tool call before it closes its watchers and frees its session store (0 = always loaded; stdio defaults to 3600)")
+	flags.Uint("memory-limit-mb", 0, "Memory peek may use in MB; above it the turns of the least recently active sessions leave memory and are re-read from the transcript on request (0 = no limit)")
 	flags.Int("snapshot-retention-days", 14, "Days to keep diff snapshots before GC removes them; session dirs and plans follow state-retention-days (0 disables)")
 	flags.Int("control-port", controlPortBase, "Control server start port; walks up to +57 if taken (dashboard + JSON API + SSE); 0 disables")
 	flags.String("control-token", "", "Optional bearer token protecting the control server")
@@ -389,6 +392,7 @@ var envFallbacks = map[string]string{
 	"state-retention-days":    "PEEK_STATE_RETENTION_DAYS",
 	"watch-window-days":       "PEEK_WATCH_WINDOW_DAYS",
 	"cache-keepalive-sec":     "PEEK_CACHE_KEEPALIVE_SEC",
+	"memory-limit-mb":         "PEEK_MEMORY_LIMIT_MB",
 	"snapshot-retention-days": "PEEK_SNAPSHOT_RETENTION_DAYS",
 	"control-port":            "PEEK_CONTROL_PORT",
 	"control-token":           "PEEK_CONTROL_TOKEN",
@@ -432,7 +436,7 @@ const (
 	stdioWatchWindowDays   = 3
 )
 
-// setGcDefault keeps the heap goal near the live heap unless GOGC sets its own; a fixed memory limit below the live heap would collect on nearly every allocation.
+// setGcDefault keeps the heap goal near the live heap unless GOGC sets its own; session.MemoryCap bounds the memory.
 func setGcDefault() {
 	if _, isSet := os.LookupEnv("GOGC"); !isSet {
 		debug.SetGCPercent(gcPercent)

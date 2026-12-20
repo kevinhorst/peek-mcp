@@ -23,6 +23,7 @@ peek-mcp start --port 4242 --depth 20
 | `--state-retention-days` | `90` | Days to keep per-session state before GC removes it (0 disables) |
 | `--watch-window-days` | `14` (http), `3` (stdio) | How far back peek ingests transcripts and watches directories for live activity (0 = everything). A stdio instance serves one session and defaults to 3 days unless the flag or `PEEK_WATCH_WINDOW_DAYS` is set. macOS holds one fd per watched directory and file, so cold projects outside the window are neither read nor watched; a cold project turning active is picked up within 5 minutes, and a directory that aged out of the window is unwatched at the same rescan. Directories named `tool-results` are never watched |
 | `--cache-keepalive-sec` | `0` (http), `3600` (stdio) | Seconds an instance stays loaded after its last tool call. At zero it goes cold: it closes its file watchers, writes its session store to `instances/<id>.store` in the state dir and frees the memory; the next tool call loads the store back and reads only what changed. `0` keeps the instance loaded from start, as before. Only tool calls count — the dashboard of a cold instance lists no sessions |
+| `--memory-limit-mb` | `0` | Memory peek may use, in MB. Above it peek drops buffered turns, the least recently active session's first, until it fits; a request for dropped turns re-reads the transcript. Titles, events, usage, plans and the turn in progress always stay, so a limit below what those need is not reached: peek logs one warning with the size it needs and goes on with no turns buffered. The initial load can pass the limit for a moment. `0` sets no limit |
 | `--snapshot-retention-days` | `14` | Days to keep diff snapshots before GC removes them; session dirs and plans follow `--state-retention-days` (0 disables) |
 | `--control-port` | `42442` | Control server start port (dashboard + JSON API + SSE); the default walks up to `42499` if taken, an explicitly set port (flag or `PEEK_CONTROL_PORT`) binds exactly or fails; `0` disables |
 | `--control-token` | — | Optional bearer token protecting the control server |
@@ -30,7 +31,7 @@ peek-mcp start --port 4242 --depth 20
 
 Diffs are computed only when asked for (`session_get` `diff`/`uncommitted_diff`, the diff API, the dashboard's diff panels). The only git peek runs on its own is pinning a session's diff base: once, at the first turn of a session active within the last hour, a few read-only calls (`symbolic-ref`, `reflog`, `merge-base`) fix the merge-base SHA, so a branch that lands before the first diff request still shows its committed work. Output is capped at 5 MB, and git runs with `diff.autoRefreshIndex=false` so peek never rewrites a repository's index or takes `index.lock`. The last non-empty merge-base diff is kept in the state dir and served once the working tree is gone.
 
-The Go runtime runs with `GOGC=50`, so an instance's memory tracks its live heap. No memory limit is set: a limit below the live heap (about 230 MB for 600 sessions) makes the garbage collector run on nearly every allocation. Set `GOGC` or `GOMEMLIMIT` in the environment to choose your own.
+The Go runtime runs with `GOGC=50`, so an instance's memory tracks its live heap; set `GOGC` in the environment to choose your own. To cap the memory use `--memory-limit-mb`, not Go's `GOMEMLIMIT`: peek answers its own cap by dropping turns it can re-read, while a `GOMEMLIMIT` below what is in use makes the garbage collector run nonstop.
 
 ## Environment variables
 
@@ -48,6 +49,7 @@ Every flag has a corresponding environment variable that is used when the flag i
 | `PEEK_STATE_RETENTION_DAYS` | `--state-retention-days` |
 | `PEEK_WATCH_WINDOW_DAYS` | `--watch-window-days` |
 | `PEEK_CACHE_KEEPALIVE_SEC` | `--cache-keepalive-sec` |
+| `PEEK_MEMORY_LIMIT_MB` | `--memory-limit-mb` |
 | `PEEK_SNAPSHOT_RETENTION_DAYS` | `--snapshot-retention-days` |
 | `PEEK_CONTROL_PORT` | `--control-port` |
 | `PEEK_CONTROL_TOKEN` | `--control-token` |

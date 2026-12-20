@@ -24,14 +24,15 @@ import (
 
 // warmDeps is what every warm period is built from; it lives as long as the process.
 type warmDeps struct {
-	claudeHome  string
-	codexHome   string
-	coworkHome  string
-	differ      *watcher.Differ
-	indexer     *index.Indexer
-	invocations *tools.InvocationCounter
-	stateDir    *state.Dir
-	store       *session.Store
+	claudeHome       string
+	codexHome        string
+	coworkHome       string
+	differ           *watcher.Differ
+	indexer          *index.Indexer
+	invocations      *tools.InvocationCounter
+	memoryLimitBytes uint64 // 0: no limit
+	stateDir         *state.Dir
+	store            *session.Store
 }
 
 func (d *warmDeps) coworkStoreDirs() []string {
@@ -148,6 +149,11 @@ func startWarmSet(ctx context.Context, deps *warmDeps, window time.Duration) *wa
 
 	if deps.differ != nil {
 		set.group.Go(func() { runWatcher(warmCtx, deps.differ.Run, "diff base pinner") })
+	}
+
+	if deps.memoryLimitBytes > 0 {
+		memoryCap := session.NewMemoryCap(deps.memoryLimitBytes, deps.store)
+		set.group.Go(func() { runWatcher(warmCtx, memoryCap.Run, "memory cap") })
 	}
 
 	var loads []<-chan struct{}
